@@ -1940,6 +1940,11 @@ function boot() {
 
   /* ---- 시작 ---- */
   captureHashKey();
+  /* 같은 문서에서 해시만 바뀌는 경우(주소를 붙여넣어 이동 등)도 받아냅니다. */
+  window.addEventListener('hashchange', function () {
+    captureHashKey();
+    if (!document.body.classList.contains('locked')) applyHashKey();
+  });
   paintSettings();
   paintMode();
   updateStats();
