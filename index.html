@@ -278,6 +278,7 @@
       <p class="note">
         OpenAI 키: <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">platform.openai.com/api-keys</a> ·
         Gemini 키: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a><br>
+        주소 끝에 <b>#gk=키</b>를 붙여 열면 자동으로 저장되고 주소창에서는 바로 지워집니다.<br>
         글 한 편에 드는 비용은 gpt-4o-mini 기준 몇 원 수준입니다. 키 없이도 아래 <b>학습 프롬프트 복사</b>로 <a href="https://chatgpt.com" target="_blank" rel="noreferrer">ChatGPT</a>·<a href="https://claude.ai/new" target="_blank" rel="noreferrer">클로드</a>에 붙여넣어 쓸 수 있습니다.
       </p>
       <div class="status" id="keyStatus"></div>
@@ -1343,17 +1344,19 @@ function boot() {
       { v: 'gpt-4.1-mini', t: 'gpt-4.1-mini' },
       { v: 'gpt-4.1', t: 'gpt-4.1' }
     ],
+    /* 2026-11-27 갱신: 새로 만든 무료 계정에서는 gemini-2.5-flash 계열이
+       404(no longer available to new users)로 막혀 있습니다. */
     gemini: [
-      { v: 'gemini-2.5-flash', t: 'gemini-2.5-flash (추천)' },
-      { v: 'gemini-2.5-flash-lite', t: 'gemini-2.5-flash-lite (가장 저렴)' },
-      { v: 'gemini-2.0-flash', t: 'gemini-2.0-flash' }
+      { v: 'gemini-flash-latest', t: 'gemini-flash-latest (추천 · 일반 품질)' },
+      { v: 'gemini-3.5-flash-lite', t: 'gemini-3.5-flash-lite (하루 500회 여유)' },
+      { v: 'gemini-3.8-flash', t: 'gemini-3.8-flash (최신 Flash)' }
     ]
   };
 
   var state = {
     mode: 'yengo',
     outputs: { yengo: '', food: '', expo: '', product: '' },
-    settings: { provider: 'openai', keys: { openai: '', gemini: '' }, models: { openai: 'gpt-4o-mini', gemini: 'gemini-2.5-flash' } },
+    settings: { provider: 'openai', keys: { openai: '', gemini: '' }, models: { openai: 'gpt-4o-mini', gemini: 'gemini-flash-latest' } },
     busy: false,
     controller: null
   };
@@ -1370,7 +1373,17 @@ function boot() {
   if (s0 && typeof s0 === 'object') {
     state.settings.provider = s0.provider === 'gemini' ? 'gemini' : 'openai';
     state.settings.keys = Object.assign({ openai: '', gemini: '' }, s0.keys || {});
-    state.settings.models = Object.assign({ openai: 'gpt-4o-mini', gemini: 'gemini-2.5-flash' }, s0.models || {});
+    state.settings.models = Object.assign({ openai: 'gpt-4o-mini', gemini: 'gemini-flash-latest' }, s0.models || {});
+    /* 예전에 저장된 모델(예: gemini-2.5-flash)이 지금 목록에 없으면 기본값으로 옮깁니다. */
+    (function () {
+      var p;
+      for (p in MODELS) {
+        if (!MODELS.hasOwnProperty(p)) continue;
+        if (!MODELS[p].some(function (m) { return m.v === state.settings.models[p]; })) {
+          state.settings.models[p] = MODELS[p][0].v;
+        }
+      }
+    })();
   }
   var d0 = loadJSON(DKEY);
   if (d0 && typeof d0 === 'object') {
@@ -1400,7 +1413,9 @@ function boot() {
       o.value = list[i].v; o.textContent = list[i].t;
       els.model.appendChild(o);
     }
-    els.model.value = cur && list.some(function (m) { return m.v === cur; }) ? cur : list[0].v;
+    var chosen = cur && list.some(function (m) { return m.v === cur; }) ? cur : list[0].v;
+    els.model.value = chosen;
+    state.settings.models[state.settings.provider] = chosen;
   }
 
   function paintKeyState() {
@@ -1459,6 +1474,44 @@ function boot() {
     els.keyStatus.className = 'status ' + (currentKey() ? 'ok' : 'bad');
     toast('API 설정 저장됨');
   });
+
+  /* ---- 주소 해시로 키 전달: .../#gk=KEY ----
+     - 해시는 서버로 전송되지 않습니다(브라우저 안에서만 읽힘).
+     - 값은 메모리에만 두고 주소창에서는 즉시 지웁니다(replaceState, 방문 기록 추가 없음).
+     - 잠금 화면이 떠 있으면 PIN을 풀린 뒤에 저장합니다. */
+  var pendingHashKey = '';
+
+  function captureHashKey() {
+    var h = (typeof location !== 'undefined' && location.hash) || '';
+    var m = /(?:^#|&)gk=([^&]+)/.exec(h);
+    if (!m) return;
+    var v = '';
+    try { v = decodeURIComponent(m[1]); } catch (e) { v = m[1]; }
+    v = v.replace(/[^A-Za-z0-9._\-=+\/]/g, '').slice(0, 200);
+    if (v) pendingHashKey = v;
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+    } catch (e) {
+      location.hash = '';
+    }
+  }
+
+  function applyHashKey() {
+    if (!pendingHashKey) return false;
+    var v = pendingHashKey;
+    pendingHashKey = '';
+    state.settings.provider = 'gemini';
+    state.settings.keys.gemini = v;
+    if (!MODELS.gemini.some(function (m) { return m.v === state.settings.models.gemini; })) {
+      state.settings.models.gemini = MODELS.gemini[0].v;
+    }
+    saveJSON(SKEY, state.settings);
+    paintSettings();
+    els.keyStatus.textContent = '주소로 받은 Gemini 키를 저장했습니다. 이 브라우저에만 보관됩니다.';
+    els.keyStatus.className = 'status ok';
+    toast('Gemini API 키를 저장했습니다');
+    return true;
+  }
 
   /* ---- 모드 ---- */
   var tabBtns = Array.prototype.slice.call(document.querySelectorAll('.tab'));
@@ -1737,7 +1790,10 @@ function boot() {
     var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
       encodeURIComponent(cfg.model) + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(cfg.key);
     var gen = { temperature: cfg.temp, maxOutputTokens: 8192, topP: 0.95 };
-    if (cfg.model.indexOf('gemini-2.5') === 0) gen.thinkingConfig = { thinkingBudget: 0 };
+    /* thinkingConfig는 2.5 계열에서만 허용됩니다.
+       gemini-3.x 계열(gemini-3.5-flash-lite 등)에 thinkingBudget:0을 보내면
+       400 INVALID_ARGUMENT가 나므로(2026-11-27 확인) 2.5 계열에만 붙입니다. */
+    if (/^gemini-2\.5/.test(cfg.model)) gen.thinkingConfig = { thinkingBudget: 0 };
     var body = {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: user }] }],
@@ -1878,13 +1934,16 @@ function boot() {
     els.settingsPanel.classList.remove('open');
   };
   window.__bwOnUnlock = function () {
+    applyHashKey();
     updateStats();
   };
 
   /* ---- 시작 ---- */
+  captureHashKey();
   paintSettings();
   paintMode();
   updateStats();
+  if (!document.body.classList.contains('locked')) applyHashKey();
 }
 
 if (typeof document !== 'undefined' && document.getElementById('editor')) {
