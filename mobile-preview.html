@@ -11,18 +11,20 @@
 <div class="phone"><iframe id="f" src="preview-speed.html"></iframe></div>
 <script>
   /* 같은 출처라 안쪽 문서를 원하는 위치로 스크롤할 수 있습니다. */
-  var f = document.getElementById('f');
-  f.addEventListener('load', function () {
+  function jump() {
+    var f = document.getElementById('f');
     var anchor = (location.hash || '').replace('#', '');
     if (!anchor) return;
     try {
-      var doc = f.contentWindow.document;
-      var el = doc.getElementById(anchor) || doc.querySelector(anchor);
-      if (el) {
-        var y = 0, n = el;
-        while (n) { y += n.offsetTop; n = n.offsetParent; }
-        f.contentWindow.scrollTo(0, Math.max(0, y - 70));
-      }
+      var w = f.contentWindow, doc = w.document;
+      if (doc.readyState !== 'complete') return;
+      var el = doc.getElementById(anchor);
+      if (!el) return;
+      w.scrollTo(0, 0);
+      el.scrollIntoView({ block: 'start' });
     } catch (e) {}
-  });
+  }
+  document.getElementById('f').addEventListener('load', function () { setTimeout(jump, 400); });
+  window.addEventListener('load', function () { setTimeout(jump, 600); });
+  setInterval(jump, 1500);
 </script>
