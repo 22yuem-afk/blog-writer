@@ -1929,11 +1929,14 @@ function boot() {
       t0 = Date.now();
       firstAt = null;
       tick = setInterval(paintStatus, 120);
-      watchdog = setTimeout(function () {
-        if (firstAt !== null) return;
-        slowTimeout = true;
-        if (state.controller) { try { state.controller.abort(); } catch (e) {} }
-      }, FIRST_TOKEN_MS);
+      /* 15초 감시는 Gemini에만 적용합니다(OpenAI 경로는 예전처럼 시간 제한 없음). */
+      if (provider === 'gemini') {
+        watchdog = setTimeout(function () {
+          if (firstAt !== null) return;
+          slowTimeout = true;
+          if (state.controller) { try { state.controller.abort(); } catch (e) {} }
+        }, FIRST_TOKEN_MS);
+      }
     }
 
     function attemptRun(useModel) {
